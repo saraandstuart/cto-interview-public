@@ -1,53 +1,35 @@
 package com.citi.cto.ctointerviewpublic;
 
-import lombok.Data;
+import com.citi.cto.ctointerviewpublic.model.RepoJiraResponse;
+import com.citi.cto.ctointerviewpublic.model.RepoType;
+import com.citi.cto.ctointerviewpublic.service.IRepoJiraService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
 public class RepoJiraIntegrationController {
 
-    @Data
-    private class CachedResponse {
-        private String id;
-        private String response;
-    }
+    private final IRepoJiraService repoJiraService;
 
     @Autowired
-    private HttpClient httpClient;
-
-    private List<CachedResponse> cache = new ArrayList<>();
+    public RepoJiraIntegrationController(IRepoJiraService repoJiraService) {
+        this.repoJiraService = repoJiraService;
+    }
 
     @GetMapping("/jira/integration")
-    public String getJiraCommitResults(@RequestBody RepoDataRequest repoDataRequest) throws IOException {
-        //look in cache
-        Optional<CachedResponse> response = cache.stream()
-                .filter(cachedResponse ->
-                        cachedResponse.id.equals(repoDataRequest.getCommitHashFrom() + "-" + repoDataRequest.getCommitHashTo()))
-                .findFirst();
-
-        if (response.isPresent()) {
-            return response.get().response;
-        }
-
-        //if not there fetch from API
-        String gitResponse = httpClient.get("git-repo", String.class);
-
-        //loop through the Jira IDs returned and extract the comments
-
-
-        //save to cache
-
-        //return
-        return gitResponse;
+    @Cacheable(value = "jiraCommitResults")
+    public ResponseEntity<RepoJiraResponse> getJiraCommitResults(
+        @RequestParam("type") RepoType type,
+        @RequestParam("commitHashFrom") String commitHashFrom,
+        @RequestParam("commitHashTo") String commitHashTo
+    ) {
+        var result = repoJiraService.getEnrichedRepoJiraData(type, commitHashFrom, commitHashTo);
+        return ResponseEntity.ok(result);
     }
 }
